@@ -147,7 +147,10 @@ upuai up --wait --yes -o json
 - `--branch <name>` — git branch (default `main`).
 - `--root-dir <path>` — subdirectory within the repo for monorepos (e.g. `apps/api`), or `.` to build from the repo root. The service's `upuai.toml` lives in this directory. For a Dockerfile service in a monorepo whose Dockerfile needs the lockfile or sibling packages, keep `--root-dir apps/api` and set the build context to the repo root with `upuai config set --builder dockerfile --docker-context ../..` (CLI v0.28.0+; or `dockerContext = "../.."` in `apps/api/upuai.toml`). A `<Dockerfile name>.dockerignore` next to the Dockerfile (e.g. `apps/api/Dockerfile.dockerignore`) replaces the root `.dockerignore` for that build. On a push, a service with a subdirectory redeploys when the push changes a file inside it or outside every sibling service's root dir (shared packages, lockfile); a repo-root service redeploys on every push.
 - `--image <ref>` — creates a `docker_image`-type service; mutually exclusive with `--repo`.
+- `-e <env>` — environment for the service. Leave it out: the service goes into `production`, the environment every project is born with. Another name is created when missing, and plans limited to one environment per project (the free trial) refuse it.
 - `--framework <name>` — one of `Next.js`, `Vite`, `React`, `Node.js`, `Go`, `Django`, `Flask`, `Python`, `Rails`, `Docker`, `Static`. **Required when `--yes` is set and the CLI cannot auto-detect.** When in doubt, ask the user — a repo with both `Dockerfile` and `next.config.js` could go either way.
+
+If `init` fails after creating the project (environment or service refused, e.g. a plan limit), it removes the project and says so — re-run it once the cause is fixed; there is nothing to clean up (v0.31.1+).
 
 ### Reading the result
 

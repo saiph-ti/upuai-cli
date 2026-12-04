@@ -439,8 +439,11 @@ Flag reference:
 - `--branch` — git branch (default `main`).
 - `--root-dir` — subdirectory within the repo for monorepos, or `.` to build from the repo root. A push redeploys the service when it changes a file inside that directory or outside every sibling service's directory (shared packages, lockfile).
 - `--image` — Docker image reference. Creates a `docker_image`-type service.
+- `-e <env>` — environment for the service. Default: the one every project is born with, `production`. Another name is created when the project does not have it; plans limited to one environment per project (the free trial) refuse that.
 
 Without `--repo` / `--image`, the service is type `empty` and cannot be deployed until you attach a source via `upuai add --type github ...` or the dashboard.
+
+`init` either finishes or leaves nothing behind: if a step after the project is created fails (environment or service refused, for instance by a plan limit), the project is removed so a retry starts clean (v0.31.1+).
 
 ### deploy
 
