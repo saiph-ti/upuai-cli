@@ -92,17 +92,6 @@ func getOutputFormat() ui.OutputFormat {
 	return ui.ParseOutputFormat(config.GetDefaultOutput())
 }
 
-func getEnvironment() string {
-	if flagEnvironment != "" {
-		return flagEnvironment
-	}
-	cfg, _ := config.LoadProjectConfig()
-	if cfg != nil && cfg.Environment != "" {
-		return cfg.Environment
-	}
-	return config.GetDefaultEnvironment()
-}
-
 func getProjectID() string {
 	if flagProject != "" {
 		return flagProject
@@ -359,14 +348,30 @@ func matchServiceRef(services []api.AppService, serviceRef string) (api.AppServi
 // rest of the CLI: explicit -e flag → linked .upuai/config.json → default name
 // from global config (resolved against the project's environment list).
 func resolveEnvironmentID(client *api.Client, projectID string) (string, error) {
+	env, err := resolveEnvironment(client, projectID)
+	if err != nil {
+		return "", err
+	}
+	return env.ID, nil
+}
+
+// resolveEnvironment resolve o ambiente-alvo (ID e nome) em projectID: -e; senão
+// o ambiente linkado do diretório, só se for deste projeto; senão o nome linkado
+// ou o default global (defaultEnvironment). Sem -e, um nome que o projeto não
+// tem cai no ÚNICO ambiente do projeto quando ele só tem um: todo projeto nasce
+// só com production, e o default "staging" fazia todo comando com -p de fora do
+// diretório exigir -e production. Com dois ou mais ambientes nada muda (o nome
+// manda, e quem tem staging continua mirando staging); -e nunca é trocado.
+func resolveEnvironment(client *api.Client, projectID string) (api.Environment, error) {
 	cfg, _ := config.LoadProjectConfig()
 
 	// Linked envID wins when no -e was passed — mas só para o projeto que o
 	// gravou. Ambiente é filho de projeto: reusar o ID do diretório para um
 	// projeto nomeado por -p montava um par impossível (serviço de um projeto,
 	// ambiente de outro) que a API só recusa lá na ponta, como 404 mudo.
-	if flagEnvironment == "" && cfg != nil && cfg.EnvironmentID != "" && cfg.ProjectID == projectID {
-		return cfg.EnvironmentID, nil
+	linked := flagEnvironment == "" && cfg != nil && cfg.EnvironmentID != "" && cfg.ProjectID == projectID
+	if linked && cfg.Environment != "" {
+		return api.Environment{ID: cfg.EnvironmentID, ProjectID: projectID, Name: cfg.Environment}, nil
 	}
 
 	envName := flagEnvironment
@@ -380,14 +385,22 @@ func resolveEnvironmentID(client *api.Client, projectID string) (string, error) 
 
 	envs, err := client.ListEnvironments(projectID)
 	if err != nil {
-		return "", fmt.Errorf("list environments: %w", err)
+		return api.Environment{}, fmt.Errorf("list environments: %w", err)
+	}
+	for _, e := range envs {
+		if linked && e.ID == cfg.EnvironmentID {
+			return e, nil
+		}
 	}
 	for _, e := range envs {
 		if e.ID == envName || strings.EqualFold(e.Name, envName) {
-			return e.ID, nil
+			return e, nil
 		}
 	}
-	return "", fmt.Errorf("environment %q not found in project", envName)
+	if flagEnvironment == "" && len(envs) == 1 {
+		return envs[0], nil
+	}
+	return api.Environment{}, fmt.Errorf("environment %q not found in project", envName)
 }
 
 // consumeLeadingFlag handles upuai's OWN flags that appear before the passthrough

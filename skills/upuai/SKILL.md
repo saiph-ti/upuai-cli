@@ -261,6 +261,9 @@ upuai vars set DATABASE_URL=postgres://... --yes     # set one
 upuai vars set KEY1=val1 KEY2=val2 --yes             # set multiple atomically
 upuai vars set -s api API_KEY=xxx --yes              # target a specific service
 upuai vars set STRIPE_KEY=sk_live_... --secret --yes # secret: masked in listings, never returned by the API
+upuai vars set PUBLIC_ID=... --project-level --yes  # project layer, all environments (was --project before v0.31.1)
+upuai vars set REDIS_URL=... --shared --yes         # environment layer, every service of the env
+upuai vars list -p <project> -s api -e production    # another project, from any directory
 upuai vars delete SECRET_KEY --yes
 ```
 
@@ -432,6 +435,8 @@ Switching rotates the session tokens and is durable: the server pins the workspa
 ## Environments
 
 Environments live **inside** a project, which lives inside a workspace. Upuai supports `production`, `staging`, `development` by default; custom names allowed.
+
+Without `-e`, a command uses the directory's linked environment, else the `staging` default — and a project that has only one environment (every project is born with `production` alone) uses that one (CLI v0.31.1+), so `upuai status -p <project>` works from anywhere. With two or more environments the name decides; `-e` is never swapped for another.
 
 ```bash
 upuai env list                              # list environments

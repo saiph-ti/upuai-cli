@@ -98,8 +98,8 @@ func TestSetServiceImageFollowsEnvironmentFlag(t *testing.T) {
 	if _, err := setServiceImage(client, "proj-a", "", "axllent/mailpit:v1.25.0"); err != nil {
 		t.Fatal(err)
 	}
-	if got := getEnvironment(); got != "staging" {
-		t.Fatalf("getEnvironment() = %q, quero staging (o deploy)", got)
+	if got, err := resolveEnvironment(client, "proj-a"); err != nil || got.Name != "staging" {
+		t.Fatalf("resolveEnvironment() = %+v, %v; quero staging (o deploy)", got, err)
 	}
 	if len(patches) != 1 || patches[0].Path != "/environments/env-b/services/svc-img/source" {
 		t.Fatalf("PATCH = %+v, quero env-b (staging)", patches)

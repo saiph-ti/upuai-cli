@@ -22,7 +22,11 @@ var statusCmd = &cobra.Command{
 		}
 
 		client := api.NewClient()
-		env := getEnvironment()
+		target, err := resolveEnvironment(client, projectID)
+		if err != nil {
+			return err
+		}
+		env := target.Name
 
 		var status *api.ProjectStatus
 		err = ui.RunWithSpinner("Loading status...", func() error {

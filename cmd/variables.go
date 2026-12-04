@@ -27,7 +27,7 @@ var validEnvVarScopes = map[string]string{
 }
 
 // varTarget descreve a camada-alvo das variáveis compartilhadas. Default =
-// serviço; --shared = ambiente (todos os serviços do env); --project = global.
+// serviço; --shared = ambiente (todos os serviços do env); --project-level = global.
 // Precedência na resolução do deploy: Serviço > Ambiente > Projeto.
 type varTarget struct {
 	layer     string // "service" | "environment" | "project"
@@ -37,9 +37,22 @@ type varTarget struct {
 	label     string
 }
 
+// projectLayerRenamedHint explica a troca da v0.31.1: a camada de projeto era o
+// bool --project, que escondia o -p/--project global (o projeto-alvo) só neste
+// comando. Quem ainda escreve o bool cai aqui em vez de num erro sem contexto.
+const projectLayerRenamedHint = "the project-level layer flag is now --project-level; --project/-p names the target project, as in every other command"
+
 func resolveVarTarget() (*varTarget, error) {
 	if variablesProject && variablesShared {
-		return nil, fmt.Errorf("use only one of --project or --shared")
+		return nil, fmt.Errorf("use only one of --project-level or --shared")
+	}
+	// `vars set --project KEY=VALUE` (o bool antigo) agora dá o KEY=VALUE ao -p.
+	// Só vira dica quando o valor não é projeto nenhum: requireProject devolve o
+	// ref inalterado sem match, e um projeto de nome com "=" resolve para o ID.
+	if strings.Contains(flagProject, "=") {
+		if pid, err := requireProject(); err == nil && pid == flagProject {
+			return nil, fmt.Errorf("no project %q: %s", flagProject, projectLayerRenamedHint)
+		}
 	}
 	switch {
 	case variablesProject:
@@ -75,16 +88,17 @@ var variablesCmd = &cobra.Command{
 	Long: `Manage environment variables in three layers (most specific wins on deploy:
 service > environment > project):
 
-  (default)    service-level — only this service
-  --shared     environment-level — inherited by every service in the environment
-  --project    project-level (global) — same value across all environments
+  (default)        service-level — only this service
+  --shared         environment-level — inherited by every service in the environment
+  --project-level  project-level (global) — same value across all environments
 
 Examples:
   upuai variables list
   upuai variables list --shared
   upuai variables set KEY=VALUE
   upuai variables set DATABASE_URL=... --shared            # shared by the env
-  upuai variables set PUBLIC_ID=... --project              # global to the project
+  upuai variables set PUBLIC_ID=... --project-level        # global to the project
+  upuai variables list -p my-app -s api -e production      # another project, from anywhere
   upuai variables set DATABASE_URL=... --scope runtime     # not in build
   upuai variables set NPM_TOKEN=... --scope build          # not in runtime
   upuai variables set API_KEY=... --secret                 # masked in every listing
@@ -292,13 +306,15 @@ func printAppliesOnNextDeploy(layer string) {
 	ui.PrintInfo(fmt.Sprintf("Takes effect on the next deploy of each affected service — run `%s` on each to apply it now.", redeployHint("<service>")))
 }
 
-// redeployHint é o `upuai redeploy` que alcança o mesmo serviço e ambiente que o
-// comando de variáveis alcançou: sem repetir -s/-e, quem segue o aviso fora do
-// serviço linkado redeploya outro serviço. (-p não entra: o --project deste
-// comando é o bool da camada de projeto, e o projeto vem sempre do link.)
+// redeployHint é o `upuai redeploy` que alcança o mesmo projeto, serviço e
+// ambiente que o comando de variáveis alcançou: sem repetir -p/-s/-e, quem segue
+// o aviso fora do serviço linkado redeploya outro serviço.
 // service chega pronto para o shell (valor via shellArg, ou um placeholder).
 func redeployHint(service string) string {
 	hint := "upuai redeploy"
+	if flagProject != "" {
+		hint += " -p " + shellArg(flagProject)
+	}
 	if service != "" {
 		hint += " -s " + service
 	}
@@ -374,7 +390,14 @@ var variablesDeleteCmd = &cobra.Command{
 
 func init() {
 	variablesCmd.PersistentFlags().StringVarP(&variablesService, "service", "s", "", "Service name, slug, or ID (overrides linked service)")
-	variablesCmd.PersistentFlags().BoolVar(&variablesProject, "project", false, "Target project-level variables (global to all environments)")
+	variablesCmd.PersistentFlags().BoolVar(&variablesProject, "project-level", false, "Target project-level variables (global to all environments)")
+	// `vars list --project` (o bool antigo) agora é o -p sem valor.
+	variablesCmd.SetFlagErrorFunc(func(_ *cobra.Command, err error) error {
+		if strings.Contains(err.Error(), "flag needs an argument: --project") {
+			return fmt.Errorf("%w — %s", err, projectLayerRenamedHint)
+		}
+		return err
+	})
 	variablesCmd.PersistentFlags().BoolVar(&variablesShared, "shared", false, "Target environment-level variables (shared by all services in the environment)")
 	variablesSetCmd.Flags().StringVar(&variablesScope, "scope", "", "Injection phase: both (default) | runtime (not in build) | build (not in runtime)")
 	variablesSetCmd.Flags().BoolVar(&variablesSecret, "secret", false, "Mark the variables as secret (masked in listings, never returned by the API); --secret=false unmarks")

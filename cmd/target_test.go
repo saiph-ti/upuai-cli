@@ -276,3 +276,62 @@ func TestEnsureLinkedWorkspaceYieldsToProjectFlag(t *testing.T) {
 		}
 	})
 }
+
+// TestResolveEnvironmentFallsBackToTheOnlyEnvironment trava a regra do ambiente
+// padrão: todo projeto nasce só com production e o default global é "staging",
+// então sem -e um projeto de ambiente único usa esse ambiente. Com dois ou mais o
+// nome manda (quem tem staging continua mirando staging) e -e nunca é trocado.
+func TestResolveEnvironmentFallsBackToTheOnlyEnvironment(t *testing.T) {
+	envs := map[string]string{
+		"proj-one":     `[{"id":"env-prod","name":"production"}]`,
+		"proj-staging": `[{"id":"env-prod","name":"production"},{"id":"env-stg","name":"staging"}]`,
+		"proj-two":     `[{"id":"env-prod","name":"production"},{"id":"env-prev","name":"preview"}]`,
+	}
+	mux := http.NewServeMux()
+	for id, body := range envs {
+		mux.HandleFunc("/projects/"+id+"/environments", func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(body))
+		})
+	}
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("UPUAI_API_URL", srv.URL)
+	t.Setenv(config.EnvTokenVar, "")
+	t.Chdir(t.TempDir())      // sem diretório linkado: o caso do -p de fora
+	config.InitGlobalConfig() // o default "staging", como no cobra.OnInitialize do root
+	store := config.NewCredentialStore()
+	if err := store.Save(&config.Credentials{Token: "tok", ApiURL: srv.URL}); err != nil {
+		t.Fatalf("seed credentials: %v", err)
+	}
+	client := api.NewClient()
+	prevEnv := flagEnvironment
+	t.Cleanup(func() { flagEnvironment = prevEnv })
+
+	cases := []struct {
+		name, project, flag, wantID, wantName, wantErr string
+	}{
+		{name: "ambiente único sem -e", project: "proj-one", wantID: "env-prod", wantName: "production"},
+		{name: "com staging, o padrão continua staging", project: "proj-staging", wantID: "env-stg", wantName: "staging"},
+		{name: "dois ambientes sem o padrão: erro, não adivinha", project: "proj-two", wantErr: `environment "staging" not found`},
+		{name: "-e inexistente nunca cai no único", project: "proj-one", flag: "staging", wantErr: `environment "staging" not found`},
+		{name: "-e sem diferenciar maiúsculas devolve o nome real", project: "proj-one", flag: "PRODUCTION", wantID: "env-prod", wantName: "production"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			flagEnvironment = tc.flag
+			got, err := resolveEnvironment(client, tc.project)
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("resolveEnvironment = (%+v, %v), quero erro %q", got, err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil || got.ID != tc.wantID || got.Name != tc.wantName {
+				t.Fatalf("resolveEnvironment = (%+v, %v), quero %s/%s", got, err, tc.wantID, tc.wantName)
+			}
+		})
+	}
+}

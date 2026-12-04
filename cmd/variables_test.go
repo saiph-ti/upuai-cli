@@ -2,10 +2,13 @@ package cmd
 
 import (
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"github.com/upuai-cloud/cli/internal/api"
+	"github.com/upuai-cloud/cli/internal/config"
 )
 
 // --secret é tri-estado no wire: ausente não manda o campo (a API preserva o que
@@ -135,5 +138,88 @@ func TestShellArg(t *testing.T) {
 		if got := shellArg(in); got != want {
 			t.Errorf("shellArg(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+// Com -p o aviso repete o projeto: sem ele, o redeploy cai no projeto do
+// diretório (ou em nenhum), não no que o comando de variáveis alterou.
+func TestRedeployHintKeepsTheProjectFlag(t *testing.T) {
+	prevProject, prevEnv := flagProject, flagEnvironment
+	t.Cleanup(func() { flagProject, flagEnvironment = prevProject, prevEnv })
+	flagProject, flagEnvironment = "my app", "production"
+
+	if got, want := redeployHint("api"), "upuai redeploy -p 'my app' -s api -e production"; got != want {
+		t.Errorf("redeployHint = %q, want %q", got, want)
+	}
+}
+
+// O -p/--project global chega a `variables` (antes o bool --project da camada
+// de projeto o escondia: "unknown shorthand flag: 'p'"), e quem ainda escreve
+// o bool antigo recebe a dica do nome novo em vez de um erro sem contexto.
+func TestVariablesAcceptsTheProjectFlag(t *testing.T) {
+	prevProject, prevLayer := flagProject, variablesProject
+	t.Cleanup(func() { flagProject, variablesProject = prevProject, prevLayer })
+
+	for _, sub := range []string{"list", "set", "delete"} {
+		cmd, _, err := rootCmd.Find([]string{"variables", sub})
+		if err != nil {
+			t.Fatalf("Find(variables %s): %v", sub, err)
+		}
+		flagProject = ""
+		if err := cmd.ParseFlags([]string{"-p", "my-app", "--project-level"}); err != nil {
+			t.Fatalf("variables %s -p my-app --project-level: %v", sub, err)
+		}
+		if flagProject != "my-app" || !variablesProject {
+			t.Fatalf("variables %s: flagProject=%q variablesProject=%v, quero my-app/true", sub, flagProject, variablesProject)
+		}
+		variablesProject = false
+
+		err = cmd.ParseFlags([]string{"--project"})
+		if err == nil {
+			t.Fatalf("variables %s --project sem valor deveria falhar", sub)
+		}
+		if got := cmd.FlagErrorFunc()(cmd, err); !strings.Contains(got.Error(), "--project-level") {
+			t.Fatalf("variables %s --project: erro %q sem a dica do --project-level", sub, got)
+		}
+	}
+}
+
+// `vars set --project KEY=VALUE` (o bool antigo) entrega KEY=VALUE ao -p. Sem
+// projeto com esse nome, o erro aponta o --project-level; um projeto que se
+// chame assim de verdade resolve para o ID e segue normalmente.
+func TestVariablesOldProjectBoolGetsTheRenameHint(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/projects", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"content":[{"id":"proj-eq","name":"a=b"}]}`))
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("UPUAI_API_URL", srv.URL)
+	t.Setenv(config.EnvTokenVar, "")
+	if err := config.NewCredentialStore().Save(&config.Credentials{Token: "tok", ApiURL: srv.URL}); err != nil {
+		t.Fatalf("seed credentials: %v", err)
+	}
+	linkDirectory(t, linkedConfig())
+	prevLayer, prevShared := variablesProject, variablesShared
+	t.Cleanup(func() { variablesProject, variablesShared = prevLayer, prevShared })
+	variablesProject, variablesShared = false, false
+
+	resetTarget := func(ref string) {
+		flagProject = ref
+		targetProjectDone, targetProjectID, targetProjectErr = false, "", nil
+	}
+
+	resetTarget("FOO=bar")
+	if _, err := resolveVarTarget(); err == nil || !strings.Contains(err.Error(), "--project-level") {
+		t.Fatalf("-p FOO=bar: erro %v, quero a dica do --project-level", err)
+	}
+
+	resetTarget("a=b")
+	_, err := resolveVarTarget()
+	if err != nil && strings.Contains(err.Error(), "--project-level") {
+		t.Fatalf("-p a=b é um projeto de verdade e recebeu a dica: %v", err)
 	}
 }

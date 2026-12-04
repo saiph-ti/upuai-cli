@@ -78,7 +78,11 @@ Use --watch for auto-redeploy on local file changes.`,
 			return err
 		}
 
-		env := getEnvironment()
+		target, err := resolveEnvironment(api.NewClient(), projectID)
+		if err != nil {
+			return err
+		}
+		env := target.Name
 
 		var serviceID string
 		if deployImageFlag != "" {
@@ -123,9 +127,10 @@ Use --watch for auto-redeploy on local file changes.`,
 
 // setServiceImage points an image service at ref and returns the service ID
 // for the deploy that follows. The environment comes from resolveEnvironmentID
-// — the same priority (-e, linked directory, default) that getEnvironment gives
-// the deploy — so the image never lands in one environment while the deploy
-// goes to another. The service is required: an image belongs to one service.
+// — the same resolution (-e, linked directory, default, the project's only
+// environment) that names the deploy's environment — so the image never lands
+// in one environment while the deploy goes to another. The service is
+// required: an image belongs to one service.
 // The API only records the change (pending); the deploy pulls and rolls it out.
 func setServiceImage(client *api.Client, projectID, serviceRef, ref string) (string, error) {
 	if err := validateImageRef(ref); err != nil {

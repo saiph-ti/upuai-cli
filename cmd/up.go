@@ -40,11 +40,18 @@ quando genuinamente não há git.`,
 		if err != nil {
 			return err
 		}
-		envID, serviceID, err := resolveServiceContext(upService)
+		_, serviceID, err := resolveServiceContext(upService)
 		if err != nil {
 			return err
 		}
-		env := getEnvironment()
+		// O envio e o deploy vão para o MESMO ambiente: o resolvido (-e, linkado ou
+		// o único do projeto). O ID gravado no diretório ignorava o -e e mandava o
+		// pacote para um ambiente e o deploy para outro.
+		target, err := resolveEnvironment(api.NewClient(), projectID)
+		if err != nil {
+			return err
+		}
+		envID, env := target.ID, target.Name
 
 		// upuai.toml local (se houver) é enviado pra API resolver release-phase/
 		// build/start — paridade com o caminho git (que lê via API do provider).

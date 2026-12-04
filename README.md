@@ -209,9 +209,9 @@ Paid plans; owner/admin role (API tokens: deploy scope). Every source IP is capp
 
 | Command | Alias | Description |
 |---------|-------|-------------|
-| `variables list` | `vars list` | List all environment variables. `--shared` lists the **environment-level** layer; `--project` the **project-level** (global) layer |
-| `variables set KEY=VALUE...` | `vars set` | Set variables. `--scope both\|runtime\|build` controls injection phase. `--secret` marks them as secret (masked in every listing, never returned by the API); a variable that is already secret stays secret when you set a new value, and `--secret=false` unmarks it. `--shared` targets the **environment** layer (inherited by every service); `--project` the **project** layer (global to all environments). Default = this service. Precedence on deploy: service > environment > project |
-| `variables delete KEY` | `vars delete` | Delete a variable (`--shared`/`--project` for the shared layers) |
+| `variables list` | `vars list` | List all environment variables. `--shared` lists the **environment-level** layer; `--project-level` the **project-level** (global) layer |
+| `variables set KEY=VALUE...` | `vars set` | Set variables. `--scope both\|runtime\|build` controls injection phase. `--secret` marks them as secret (masked in every listing, never returned by the API); a variable that is already secret stays secret when you set a new value, and `--secret=false` unmarks it. `--shared` targets the **environment** layer (inherited by every service); `--project-level` the **project** layer (global to all environments; it was `--project` before v0.31.1, which hid the global `-p/--project`). Default = this service. Precedence on deploy: service > environment > project |
+| `variables delete KEY` | `vars delete` | Delete a variable (`--shared`/`--project-level` for the shared layers) |
 | `variables shared list` | `vars shared list` | **Per service**: list which shared (project/environment) variables are injected (`Enabled`/`Origin`) |
 | `variables shared enable KEY...` | `vars shared enable` | Inject shared variable(s) into this service. `--origin project\|environment` disambiguates a key defined in both layers |
 | `variables shared disable KEY...` | `vars shared disable` | Stop injecting shared variable(s) into this service |
@@ -250,7 +250,7 @@ Pair it with `-p` to act on another project entirely: `upuai redeploy -p api-pro
 | Flag | Short | Description |
 |------|-------|-------------|
 | `--project` | `-p` | Project ID or name |
-| `--environment` | `-e` | Environment (`production`, `staging`, `development`) |
+| `--environment` | `-e` | Environment name or ID. Without it: the directory's linked environment, else `defaultEnvironment` (`staging`) — and a project that has only one environment (every project is born with `production` alone) uses that one (v0.31.1+) |
 | `--output` | `-o` | Output format (`table`, `json`, `text`) |
 | `--yes` | `-y` | Skip confirmation prompts |
 | `--verbose` | `-v` | Enable verbose output |
@@ -459,7 +459,7 @@ upuai deploy -s mailpit --image axllent/mailpit:v1.25.0 --wait --yes  # Set an i
 
 `--wait` polls every 3 s until the deployment reaches a terminal status — there is no client-side timeout unless you pass `--wait-timeout <seconds>` (the platform ends every deployment on its own). Exit code is non-zero on `failed` / `cancelled` / `build_failed`, and when `--wait-timeout` is hit (the deployment itself keeps running).
 
-`--image` only applies to image services (a git service would be converted, so it is refused) and needs a service (`-s` or the linked one). The image is set in the same environment the deploy targets (`-e`, else the linked one, else the default), and an empty tag or digest is rejected before anything is written.
+`--image` only applies to image services (a git service would be converted, so it is refused) and needs a service (`-s` or the linked one). The image is set in the same environment the deploy targets (`-e`, else the linked one, else the default or the project's only environment), and an empty tag or digest is rejected before anything is written.
 
 ### up
 

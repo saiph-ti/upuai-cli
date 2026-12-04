@@ -7,7 +7,7 @@ cli/
 ├── main.go                    # Entry point — chama cmd.Execute()
 ├── Makefile                   # Build, install, test, lint, fmt
 ├── cmd/                       # Comandos Cobra
-│   ├── root.go                # Root, flags globais, helpers (requireAuth, requireProject, requireServiceConfig, resolveServiceContext, resolveEnvironmentID, getEnvironment, getProjectID)
+│   ├── root.go                # Root, flags globais, helpers (requireAuth, requireProject, requireServiceConfig, resolveServiceContext, resolveEnvironment/resolveEnvironmentID, getProjectID)
 │   ├── login.go               # OAuth GitHub + Email OTP
 │   ├── logout.go              # Limpa credentials
 │   ├── whoami.go              # Mostra usuário, workspace, projeto — com UPUAI_TOKEN, o token (via GET /tokens/self)
@@ -43,7 +43,7 @@ cli/
 │   ├── configset.go           # `config show|get` e `config set` — build/deploy config do serviço (builder, comandos, health, root-dir)
 │   ├── scheduler.go           # `scheduler` (cron/schedulers) → list, create (`--schedule` ou `--once`), run, pause, resume, delete
 │   ├── environment.go         # Gerencia ambientes (alias: env) — subcommands: list, switch, new, delete
-│   ├── variables.go           # Gerencia env vars (aliases: vars, variable) — subcommands: list, set, delete; flag `-s/--service` em todos
+│   ├── variables.go           # Gerencia env vars (aliases: vars, variable) — subcommands: list, set, delete; flag `-s/--service` em todos; camada `--shared` (ambiente) / `--project-level` (projeto) — nunca um flag chamado `project`, que esconderia o `-p` global
 │   ├── variables_shared.go    # `variables shared` → list/enable/disable: vínculo opt-in de shared vars (projeto/ambiente) por serviço (paridade web "Compartilhadas")
 │   ├── domain.go              # Gerencia domínios custom (alias: domains) — subcommands: list, add, generate, delete
 │   ├── bucket.go              # `bucket` (buckets) → `public {show,enable,disable}` — acesso anônimo de leitura
@@ -178,7 +178,7 @@ func init() {
 - Registre o comando no `init()` com `rootCmd.AddCommand()`
 - Use `requireAuth()` e `requireProject()` do `root.go`
 - Use `requireServiceConfig()` para comandos que operam em um serviço específico (logs, restart, scale, variables, domain, run)
-- Use `getOutputFormat()` e `getEnvironment()` do `root.go`
+- Use `getOutputFormat()` e `resolveEnvironment(client, projectID)` do `root.go` (ambiente com ID e nome reais; nunca o nome cru de `-e`/config/default)
 - Para **mutar** o `.upuai/config.json` de um projeto já linkado, use `config.UpdateProjectConfig(func(c *config.ProjectConfig){...})` — nunca `LoadProjectConfig` + `SaveProjectConfig`. `SaveProjectConfig` grava relativo ao CWD e, rodado de um subdiretório, cria um config sombra que esconde o do root. `SaveProjectConfig` é só para `init`/`link`, que declaram o diretório como raiz do projeto.
 
 ## Padrão de Subcomandos
@@ -235,8 +235,8 @@ func init() {
 | `requireProject()` | `(string, error)` | Retorna projectID (flag `-p` resolvido ou config), erro se não linkado. **Também roda `ensureLinkedWorkspace()`**. Memoizado por processo |
 | `requireServiceConfig()` | `(string, string, error)` | Retorna `(environmentID, serviceID)` do diretório, erro se não configurado. **Também roda `ensureLinkedWorkspace()`** — comandos de serviço (`ssh`, `run`, `shell`, `ps`, `config`, `scheduler`, `variables shared`) sem `-s` nunca passam por `requireProject()`. **Recusa quando `-p` nomeia outro projeto**: o serviço gravado é deste diretório |
 | `resolveServiceContext(serviceRef)` | `(envID, serviceID, error)` | Se `serviceRef` vazio, fallback para `requireServiceConfig`; senão resolve via `ListServices` (match por ID/Name/Slug) usando `resolveEnvironmentID` |
-| `resolveEnvironmentID(client, projectID)` | `(envID, error)` | Resolve envID na ordem: flag `-e` → linked envID → default name |
-| `getEnvironment()` | `string` | Retorna nome de ambiente (flag > config > default) |
+| `resolveEnvironment(client, projectID)` | `(api.Environment, error)` | Ambiente-alvo na ordem: flag `-e` (ID ou nome, sem diferenciar maiúsculas) → ambiente linkado (só do mesmo projeto, zero rede) → nome linkado ou `defaultEnvironment`. Sem `-e`, um nome que o projeto não tem cai no **único** ambiente quando o projeto só tem um (todo projeto nasce só com `production`); com dois ou mais o nome manda, e `-e` nunca é trocado. Comandos que mandam o NOME à API (`deploy`, `up`, `status`) usam o `Name` daqui, para o nome e o ID nunca divergirem |
+| `resolveEnvironmentID(client, projectID)` | `(envID, error)` | `resolveEnvironment(...).ID` |
 | `getProjectID()` | `string` | Retorna project ID (flag > config > vazio) |
 | `getOutputFormat()` | `string` | Retorna formato (table \| json \| text) |
 
