@@ -174,6 +174,14 @@ func TestVariablesAcceptsTheProjectFlag(t *testing.T) {
 		}
 		variablesProject = false
 
+		// `vars delete --project KEY`: KEY vai para o -p e falta o argumento.
+		if sub != "list" {
+			flagProject = "KEY"
+			if err := cmd.ValidateArgs(nil); err == nil || !strings.Contains(err.Error(), "--project-level") {
+				t.Fatalf("variables %s --project KEY: erro %v sem a dica do --project-level", sub, err)
+			}
+		}
+
 		err = cmd.ParseFlags([]string{"--project"})
 		if err == nil {
 			t.Fatalf("variables %s --project sem valor deveria falhar", sub)

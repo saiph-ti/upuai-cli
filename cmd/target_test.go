@@ -335,3 +335,95 @@ func TestResolveEnvironmentFallsBackToTheOnlyEnvironment(t *testing.T) {
 		})
 	}
 }
+
+// TestServiceContextHonoursEnvironmentFlag: num diretório linkado, sem -s, o
+// serviço é o do diretório, mas -e escolhe o ambiente. Antes o ambiente gravado
+// vencia o -e em todo comando de serviço (variables, logs, scale, down...):
+// `vars set K=V -e staging` gravava no ambiente linkado e sugeria redeploy em staging.
+// E o nome linkado que o projeto não tem (ambiente apagado) não cai no único
+// ambiente quando o diretório guarda o ID: o ID linkado manda.
+func TestServiceContextHonoursEnvironmentFlag(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/projects/proj-a/environments", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`[{"id":"env-a","name":"production"},{"id":"env-b","name":"staging"}]`))
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("UPUAI_API_URL", srv.URL)
+	t.Setenv(config.EnvTokenVar, "")
+	if err := config.NewCredentialStore().Save(&config.Credentials{Token: "tok", ApiURL: srv.URL}); err != nil {
+		t.Fatalf("seed credentials: %v", err)
+	}
+	linkDirectory(t, linkedConfig())
+	prevEnv := flagEnvironment
+	t.Cleanup(func() { flagEnvironment = prevEnv })
+
+	flagProject, flagEnvironment = "", ""
+	envID, svcID, err := resolveServiceContext("")
+	if err != nil || envID != "env-a" || svcID != "svc-a" {
+		t.Fatalf("sem -e: (%q, %q, %v), quero o linkado (env-a, svc-a)", envID, svcID, err)
+	}
+
+	flagEnvironment = "staging"
+	envID, svcID, err = resolveServiceContext("")
+	if err != nil || envID != "env-b" || svcID != "svc-a" {
+		t.Fatalf("-e staging: (%q, %q, %v), quero (env-b, svc-a)", envID, svcID, err)
+	}
+
+	flagEnvironment = "preview"
+	if _, _, err = resolveServiceContext(""); err == nil || !strings.Contains(err.Error(), `"preview" not found`) {
+		t.Fatalf("-e preview: erro %v, quero ambiente não encontrado", err)
+	}
+}
+
+// O que o diretório nomeia é explícito como o -e: nunca cai no único ambiente.
+// E com -p nomeando outro projeto o diretório não é o alvo, então nem o nome
+// do ambiente linkado se aplica — vale o default, com o fallback.
+func TestResolveEnvironmentDirectoryIsExplicit(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/projects/proj-a/environments", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`[{"id":"env-a","name":"production"}]`))
+	})
+	mux.HandleFunc("/projects/proj-b/environments", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`[{"id":"env-b","name":"production"}]`))
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("UPUAI_API_URL", srv.URL)
+	t.Setenv(config.EnvTokenVar, "")
+	if err := config.NewCredentialStore().Save(&config.Credentials{Token: "tok", ApiURL: srv.URL}); err != nil {
+		t.Fatalf("seed credentials: %v", err)
+	}
+	config.InitGlobalConfig()
+	client := api.NewClient()
+	prevEnv := flagEnvironment
+	t.Cleanup(func() { flagEnvironment = prevEnv })
+	flagEnvironment = ""
+
+	// Config antiga só com o nome: staging, que o projeto não tem.
+	legacy := linkedConfig()
+	legacy.EnvironmentID, legacy.Environment = "", "staging"
+	linkDirectory(t, legacy)
+	if got, err := resolveEnvironment(client, "proj-a"); err == nil {
+		t.Fatalf("diretório nomeia staging e recebeu %+v; quero erro, não o único ambiente", got)
+	}
+	// -p outro projeto: o nome do diretório não se aplica.
+	if got, err := resolveEnvironment(client, "proj-b"); err != nil || got.ID != "env-b" {
+		t.Fatalf("-p proj-b: (%+v, %v), quero env-b", got, err)
+	}
+
+	// Ambiente gravado por ID que sumiu do projeto: erro, não outro ambiente.
+	gone := linkedConfig()
+	gone.EnvironmentID, gone.Environment = "env-gone", ""
+	linkDirectory(t, gone)
+	if _, err := resolveEnvironment(client, "proj-a"); err == nil || !strings.Contains(err.Error(), "no longer exists") {
+		t.Fatalf("ambiente linkado apagado: erro %v, quero 'no longer exists'", err)
+	}
+}

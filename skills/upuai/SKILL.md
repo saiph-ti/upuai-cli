@@ -436,7 +436,7 @@ Switching rotates the session tokens and is durable: the server pins the workspa
 
 Environments live **inside** a project, which lives inside a workspace. Upuai supports `production`, `staging`, `development` by default; custom names allowed.
 
-Without `-e`, a command uses the directory's linked environment, else the `staging` default — and a project that has only one environment (every project is born with `production` alone) uses that one (CLI v0.31.1+), so `upuai status -p <project>` works from anywhere. With two or more environments the name decides; `-e` is never swapped for another.
+Without `-e`, a command uses the directory's linked environment, else the `staging` default — and when the project has no `staging` and only one environment (every project is born with `production` alone), that one (CLI v0.31.1+), so `upuai status -p <project>` works from anywhere. A name given with `-e` or linked to the directory is never swapped for another. From v0.31.1 `-e` also applies to service commands run in a linked directory without `-s` (before, the linked environment won: `vars set K=V -e staging` wrote to the linked one).
 
 ```bash
 upuai env list                              # list environments

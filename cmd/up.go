@@ -44,9 +44,8 @@ quando genuinamente não há git.`,
 		if err != nil {
 			return err
 		}
-		// O envio e o deploy vão para o MESMO ambiente: o resolvido (-e, linkado ou
-		// o único do projeto). O ID gravado no diretório ignorava o -e e mandava o
-		// pacote para um ambiente e o deploy para outro.
+		// O envio (por ID) e o deploy (por nome) saem do MESMO resolvedor: antes o
+		// nome vinha cru de -e/config/default e podia divergir do ID.
 		target, err := resolveEnvironment(api.NewClient(), projectID)
 		if err != nil {
 			return err

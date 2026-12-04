@@ -250,7 +250,7 @@ Pair it with `-p` to act on another project entirely: `upuai redeploy -p api-pro
 | Flag | Short | Description |
 |------|-------|-------------|
 | `--project` | `-p` | Project ID or name |
-| `--environment` | `-e` | Environment name or ID. Without it: the directory's linked environment, else `defaultEnvironment` (`staging`) — and a project that has only one environment (every project is born with `production` alone) uses that one (v0.31.1+) |
+| `--environment` | `-e` | Environment name or ID — also for service commands run from a linked directory without `-s` (v0.31.1+; before, the linked environment won). Without it: the directory's linked environment, else `defaultEnvironment` (`staging`); when the project has no `staging` and only one environment (every project is born with `production` alone), that one (v0.31.1+). A name given with `-e` or linked to the directory is never swapped for another |
 | `--output` | `-o` | Output format (`table`, `json`, `text`) |
 | `--yes` | `-y` | Skip confirmation prompts |
 | `--verbose` | `-v` | Enable verbose output |

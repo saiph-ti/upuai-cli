@@ -42,6 +42,19 @@ type varTarget struct {
 // comando. Quem ainda escreve o bool cai aqui em vez de num erro sem contexto.
 const projectLayerRenamedHint = "the project-level layer flag is now --project-level; --project/-p names the target project, as in every other command"
 
+// withLayerRenameHint: `vars delete --project KEY` (o bool antigo) entrega KEY ao
+// -p e deixa o comando sem argumento; a validação de Args falha antes de
+// qualquer outra checagem, então a dica vai junto do erro dela.
+func withLayerRenameHint(validate cobra.PositionalArgs) cobra.PositionalArgs {
+	return func(cmd *cobra.Command, args []string) error {
+		err := validate(cmd, args)
+		if err != nil && flagProject != "" {
+			return fmt.Errorf("%w — %s", err, projectLayerRenamedHint)
+		}
+		return err
+	}
+}
+
 func resolveVarTarget() (*varTarget, error) {
 	if variablesProject && variablesShared {
 		return nil, fmt.Errorf("use only one of --project-level or --shared")
@@ -177,7 +190,7 @@ var variablesListCmd = &cobra.Command{
 var variablesSetCmd = &cobra.Command{
 	Use:   "set KEY=VALUE [KEY=VALUE...]",
 	Short: "Set environment variables",
-	Args:  cobra.MinimumNArgs(1),
+	Args:  withLayerRenameHint(cobra.MinimumNArgs(1)),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		if err := requireAuth(); err != nil {
 			return err
@@ -342,7 +355,7 @@ func isShellSafe(r rune) bool {
 var variablesDeleteCmd = &cobra.Command{
 	Use:   "delete KEY",
 	Short: "Delete an environment variable",
-	Args:  cobra.ExactArgs(1),
+	Args:  withLayerRenameHint(cobra.ExactArgs(1)),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		if err := requireAuth(); err != nil {
 			return err
