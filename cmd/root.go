@@ -374,14 +374,15 @@ func resolveEnvironmentID(client *api.Client, projectID string) (string, error) 
 //     ambiente gravado por ID (o nome gravado evita a rede); config antiga só
 //     com o nome resolve pelo nome. O que o diretório nomeia também nunca é
 //     trocado — se sumiu do projeto, é erro;
-//  3. o defaultEnvironment global ("staging"), e, quando o projeto não o tem e
-//     só tem UM ambiente, esse ambiente. Todo projeto nasce só com production:
-//     sem isso, todo comando com -p de fora de um diretório linkado exigia
-//     -e production. Com dois ou mais ambientes o nome manda.
+//  3. sem -e e sem o diretório como alvo: o NOME do ambiente linkado (com -p de
+//     outro projeto, como sempre foi) ou o defaultEnvironment global
+//     ("staging"); quando o projeto não tem esse nome e só tem UM ambiente, esse
+//     ambiente. Todo projeto nasce só com production: sem isso, todo comando com
+//     -p de fora de um diretório linkado exigia -e production. Com dois ou mais
+//     ambientes o nome manda, e nenhum alvo que já funcionava muda.
 //
-// Contexto do diretório só vale quando ele é o alvo: com -p nomeando outro
-// projeto, nem o ID nem o NOME do ambiente linkado se aplicam (ambiente é filho
-// de projeto; o par cruzado era um 404 mudo na ponta).
+// O ID do ambiente linkado só vale quando o diretório é o alvo: ambiente é
+// filho de projeto, e o par cruzado era um 404 mudo na ponta.
 func resolveEnvironment(client *api.Client, projectID string) (api.Environment, error) {
 	cfg, _ := config.LoadProjectConfig()
 	dirIsTarget := flagEnvironment == "" && cfg != nil && cfg.ProjectID == projectID
@@ -422,14 +423,17 @@ func resolveEnvironment(client *api.Client, projectID string) (api.Environment, 
 		return api.Environment{}, fmt.Errorf("environment %q (linked to this directory) not found in project — pick one with `upuai env switch <name>` or pass -e", cfg.Environment)
 	}
 
-	def := config.GetDefaultEnvironment()
-	if e, ok := byRef(def); ok {
+	name := config.GetDefaultEnvironment()
+	if cfg != nil && cfg.Environment != "" {
+		name = cfg.Environment
+	}
+	if e, ok := byRef(name); ok {
 		return e, nil
 	}
 	if len(envs) == 1 {
 		return envs[0], nil
 	}
-	return api.Environment{}, fmt.Errorf("environment %q not found in project — pass -e <name>", def)
+	return api.Environment{}, fmt.Errorf("environment %q not found in project — pass -e <name>", name)
 }
 
 // consumeLeadingFlag handles upuai's OWN flags that appear before the passthrough

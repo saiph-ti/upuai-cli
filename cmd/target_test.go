@@ -380,8 +380,8 @@ func TestServiceContextHonoursEnvironmentFlag(t *testing.T) {
 }
 
 // O que o diretório nomeia é explícito como o -e: nunca cai no único ambiente.
-// E com -p nomeando outro projeto o diretório não é o alvo, então nem o nome
-// do ambiente linkado se aplica — vale o default, com o fallback.
+// Com -p nomeando outro projeto o diretório não é o alvo: o NOME linkado vale
+// como preferência (como na 0.30.0) e só cai no único ambiente quando falta.
 func TestResolveEnvironmentDirectoryIsExplicit(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/projects/proj-a/environments", func(w http.ResponseWriter, r *http.Request) {
@@ -391,6 +391,10 @@ func TestResolveEnvironmentDirectoryIsExplicit(t *testing.T) {
 	mux.HandleFunc("/projects/proj-b/environments", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`[{"id":"env-b","name":"production"}]`))
+	})
+	mux.HandleFunc("/projects/proj-c/environments", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`[{"id":"env-c-prod","name":"production"},{"id":"env-c-stg","name":"staging"}]`))
 	})
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
@@ -414,9 +418,16 @@ func TestResolveEnvironmentDirectoryIsExplicit(t *testing.T) {
 	if got, err := resolveEnvironment(client, "proj-a"); err == nil {
 		t.Fatalf("diretório nomeia staging e recebeu %+v; quero erro, não o único ambiente", got)
 	}
-	// -p outro projeto: o nome do diretório não se aplica.
+	// -p outro projeto de ambiente único sem o nome do diretório: o único.
 	if got, err := resolveEnvironment(client, "proj-b"); err != nil || got.ID != "env-b" {
 		t.Fatalf("-p proj-b: (%+v, %v), quero env-b", got, err)
+	}
+
+	// Diretório em production, -p de um projeto com production e staging: o alvo
+	// continua production (o nome linkado), como na 0.30.0 — não o default staging.
+	linkDirectory(t, linkedConfig())
+	if got, err := resolveEnvironment(client, "proj-c"); err != nil || got.ID != "env-c-prod" {
+		t.Fatalf("-p proj-c de um diretório em production: (%+v, %v), quero env-c-prod", got, err)
 	}
 
 	// Ambiente gravado por ID que sumiu do projeto: erro, não outro ambiente.
