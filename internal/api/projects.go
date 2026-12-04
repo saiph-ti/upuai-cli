@@ -67,9 +67,12 @@ type CreateProjectRequest struct {
 	Description string `json:"description,omitempty"`
 }
 
+// ListProjects devolve todos os projetos do workspace. Sem `size` a API manda a
+// lista inteira (mesmo envelope, uma página só); com `size=100` o que passasse
+// de 100 sumia, e `-p <nome>`, `link` e `list` não achavam os demais.
 func (c *Client) ListProjects() ([]Project, error) {
 	var resp PaginatedResponse[Project]
-	err := c.Get("/projects?size=100", &resp)
+	err := c.Get("/projects", &resp)
 	if err != nil {
 		return nil, err
 	}
