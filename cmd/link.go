@@ -185,24 +185,31 @@ Examples:
 
 		var serviceID, serviceName string
 		if flagLinkService != "" {
-			// Non-interactive: match by service name or ID
-			for _, s := range services {
-				if strings.EqualFold(s.Name, flagLinkService) || s.ID == flagLinkService {
-					serviceID = s.ID
-					serviceName = s.Name
-					break
-				}
+			// Non-interactive: match by service ID, name or slug. Nome repetido no
+			// projeto é ambíguo e pede o ID (matchServiceRef).
+			match, matchErr := matchServiceRef(services, flagLinkService)
+			if matchErr != nil {
+				return matchErr
 			}
-			if serviceID == "" {
-				return fmt.Errorf("service %q not found in project", flagLinkService)
-			}
+			serviceID = match.ID
+			serviceName = match.Name
 		} else if len(services) == 1 {
 			serviceID = services[0].ID
 			serviceName = services[0].Name
 		} else if len(services) > 1 {
+			// Dois serviços com o mesmo nome e tipo virariam a mesma linha no menu, e o
+			// laço abaixo pegaria sempre o primeiro: o ID entra no rótulo deles.
+			nameCount := map[string]int{}
+			for _, s := range services {
+				nameCount[strings.ToLower(strings.TrimSpace(s.Name))]++
+			}
 			svcNames := make([]string, len(services))
 			for i, s := range services {
-				svcNames[i] = fmt.Sprintf("%s (%s)", s.Name, s.Type)
+				if nameCount[strings.ToLower(strings.TrimSpace(s.Name))] > 1 {
+					svcNames[i] = fmt.Sprintf("%s (%s, %s)", s.Name, s.Type, s.ID)
+				} else {
+					svcNames[i] = fmt.Sprintf("%s (%s)", s.Name, s.Type)
+				}
 			}
 
 			svcSelected, selErr := ui.SelectOne("Select service:", svcNames)

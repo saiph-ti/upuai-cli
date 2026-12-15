@@ -344,16 +344,44 @@ func resolveServiceContext(serviceRef string) (envID, serviceID string, err erro
 	return envID, svc.ID, nil
 }
 
-// matchServiceRef acha um serviço por ID, nome ou slug (case-insensitive).
+// matchServiceRef acha um serviço por ID (exato, sempre vence) ou por nome/slug
+// (sem diferenciar maiúsculas). Nome repetido no projeto é AMBÍGUO e vira erro com
+// os IDs — nunca o primeiro da lista: a API lista do mais novo para o mais antigo,
+// e foi esse "primeiro" que levou um serviço criado só para staging à produção de
+// um cliente em 15/12/2026, com dois serviços `tai-web` no mesmo projeto. A API
+// recusa nome repetido desde então, mas os duplicados antigos continuam lá.
 func matchServiceRef(services []api.AppService, serviceRef string) (api.AppService, error) {
+	ref := strings.TrimSpace(serviceRef)
+	var byName []api.AppService
 	for _, s := range services {
-		if s.ID == serviceRef ||
-			strings.EqualFold(s.Name, serviceRef) ||
-			strings.EqualFold(s.Slug, serviceRef) {
+		if s.ID == ref {
 			return s, nil
 		}
+		if strings.EqualFold(strings.TrimSpace(s.Name), ref) || (s.Slug != "" && strings.EqualFold(s.Slug, ref)) {
+			byName = append(byName, s)
+		}
 	}
-	return api.AppService{}, fmt.Errorf("service %q not found in project — try 'upuai list' to see available services", serviceRef)
+	switch len(byName) {
+	case 1:
+		return byName[0], nil
+	case 0:
+		return api.AppService{}, fmt.Errorf("service %q not found in project — try 'upuai list' to see available services", serviceRef)
+	default:
+		return api.AppService{}, ambiguousServiceError(serviceRef, byName)
+	}
+}
+
+func ambiguousServiceError(ref string, matches []api.AppService) error {
+	var b strings.Builder
+	for _, s := range matches {
+		created := s.CreatedAt
+		if len(created) >= 10 {
+			created = created[:10]
+		}
+		fmt.Fprintf(&b, "\n  • %s  (%s, %s, created %s)", s.Name, s.ID, strings.ToLower(s.Type), created)
+	}
+	return fmt.Errorf("service name %q is ambiguous (%d services in this project have it) — pass the service ID instead (e.g. -s %s); 'upuai status' shows the environments each one runs in:%s",
+		ref, len(matches), matches[0].ID, b.String())
 }
 
 // resolveEnvironmentID picks the environment ID using the same priority as the

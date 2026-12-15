@@ -1,7 +1,7 @@
 ---
 name: upuai
 description: Deploy, manage, and troubleshoot projects on Upuai Cloud using the upuai CLI. Route-first skill — read the routing table below and follow the matching section.
-version: 1.4.1
+version: 1.5.0
 when-to-use: When the user wants to deploy a project to Upuai, check status/logs, configure env vars or domains, manage databases, roll back, promote between environments, or use the upuai CLI for any task.
 homepage: https://upuai.com.br
 ---
@@ -206,9 +206,14 @@ upuai config show                   # inspect builder/commands/health/root-dir
 upuai config set --shutdown-timeout 120  # drain WebSocket/in-flight work up to 2 min on deploy/scale down (1..300, 0 = default 30; applies from the next deploy; CLI v0.31.0+)
 upuai config set --root-dir apps/api  # set monorepo build Root Directory on an existing github/gitlab service (`.` = repo root)
 upuai service delete <name> --yes   # delete ONE service (deployments+volumes+buckets+domains) — NOT the whole project
+upuai service remove -s <id> -e staging --yes  # remove ONE service from ONE environment, keep it in the others (CLI v0.32.0+)
 ```
 
 `service delete` is the per-service counterpart to `upuai delete` (whole project) and `upuai down` (stop the deployment, keep the service). It resolves `<name>` by name/slug/id. The cluster teardown runs in the background — the command returns as soon as the request is accepted. The service can be restored from the project's deleted services for 30 days (variables, domains and build config come back); volumes are NOT restored, their disks are erased on delete.
+
+`service remove` takes the service out of a single environment: its workload, domains, variables, deployments and image repository there are removed for good (no restore), and the other environments keep it. `-e` is required (never the linked or default environment). The API refuses the service's last environment (use `service delete`), managed databases and buckets, a volume attached in that environment, and an environment with a deploy in progress.
+
+Service names are unique per project since 2026-12-15: `upuai add --name <taken>` is refused with the ID of the service that has it, even when that service only runs in another environment. Older projects may still hold two services with one name; from CLI v0.32.0 `-s <name>` then fails as ambiguous and lists the IDs — pass the ID (before, it silently picked the newest).
 
 For database investigation see [Database](#database).
 

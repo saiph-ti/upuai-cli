@@ -1,6 +1,10 @@
 package api
 
-import "fmt"
+import (
+	"fmt"
+	"net/url"
+	"time"
+)
 
 type AppService struct {
 	ID        string `json:"id"`
@@ -53,6 +57,38 @@ func (c *Client) CreateService(projectID string, req *CreateServiceRequest) (*Ap
 // DELETE /projects/:projectId/services/:serviceId.
 func (c *Client) DeleteService(projectID, serviceID string) error {
 	return c.Delete(fmt.Sprintf("/projects/%s/services/%s", projectID, serviceID))
+}
+
+// RemoveFromEnvironmentResponse is the body of
+// DELETE /projects/:projectId/services/:serviceId/environments/:environmentId.
+type RemoveFromEnvironmentResponse struct {
+	ServiceID        string `json:"serviceId"`
+	EnvironmentID    string `json:"environmentId"`
+	RemovedInstances int    `json:"removedInstances"`
+}
+
+// removeFromEnvironmentTimeout: a remoção é síncrona no servidor (teardown do
+// workload no cluster antes de apagar as linhas) e passa dos 30s padrão quando
+// o pod demora a encerrar.
+const removeFromEnvironmentTimeout = 5 * time.Minute
+
+// RemoveServiceFromEnvironment removes a service from ONE environment: the API
+// tears down its workload, domains, variables, deployments and volumes in that
+// environment, then deletes the instance rows. The service and its instances in
+// the other environments are kept. Refused (409) when it is the service's last
+// environment — that is 'service delete'. force=true skips the managed-database
+// consumer check, like the service delete.
+func (c *Client) RemoveServiceFromEnvironment(projectID, serviceID, environmentID string, force bool) (*RemoveFromEnvironmentResponse, error) {
+	path := fmt.Sprintf("/projects/%s/services/%s/environments/%s",
+		url.PathEscape(projectID), url.PathEscape(serviceID), url.PathEscape(environmentID))
+	if force {
+		path += "?force=true"
+	}
+	var resp RemoveFromEnvironmentResponse
+	if err := c.withTimeout(removeFromEnvironmentTimeout).DeleteJSON(path, &resp); err != nil {
+		return nil, err
+	}
+	return &resp, nil
 }
 
 // CreateBucketAsServiceRequest matches POST /projects/:projectId/buckets/service.
