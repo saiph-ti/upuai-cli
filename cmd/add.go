@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
@@ -154,6 +155,9 @@ Examples:
 				return createErr
 			})
 			if err != nil {
+				if taken := serviceNameTaken(err); taken != nil {
+					return taken
+				}
 				return fmt.Errorf("failed to create bucket: %w", err)
 			}
 
@@ -254,6 +258,9 @@ Examples:
 			return createErr
 		})
 		if err != nil {
+			if taken := serviceNameTaken(err); taken != nil {
+				return taken
+			}
 			return fmt.Errorf("failed to create service: %w", err)
 		}
 
@@ -384,6 +391,9 @@ func runManagedDatabaseAdd(projectID, envID string, cfg *config.ProjectConfig, n
 		return deployErr
 	})
 	if err != nil {
+		if taken := serviceNameTaken(err); taken != nil {
+			return taken
+		}
 		return fmt.Errorf("failed to provision %s: %w", chosen.Engine, err)
 	}
 
@@ -494,4 +504,15 @@ func init() {
 	addCmd.Flags().StringVar(&flagAddRegistryPassword, "registry-password", "", "Senha/token do registry privado (armazenada como secret)")
 	addCmd.Flags().StringVar(&flagAddRegistryHost, "registry-host", "", "Host do registry (ex: ghcr.io); inferido da imagem se omitido")
 	rootCmd.AddCommand(addCmd)
+}
+
+// serviceNameTaken devolve a recusa de nome repetido com a mensagem da API, sem o
+// prefixo genérico: desde 15/12/2026 o nome de serviço é único por projeto (a
+// mensagem traz o ID do serviço que já usa o nome). nil para qualquer outro erro.
+func serviceNameTaken(err error) error {
+	var apiErr *api.APIError
+	if !errors.As(err, &apiErr) || apiErr.StatusCode != 409 || apiErr.Code != "RESOURCE_CONFLICT" {
+		return nil
+	}
+	return fmt.Errorf("cannot create service: %s", apiErr.Message)
 }

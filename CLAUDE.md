@@ -27,7 +27,7 @@ cli/
 │   ├── down.go                # Remove último deployment (para serviço)
 │   ├── status.go              # Status do projeto e serviços
 │   ├── add.go                 # Adiciona serviço ao projeto (wizard interativo)
-│   ├── service.go             # `service delete <name>` — remove UM serviço (mantém o projeto)
+│   ├── service.go             # `service delete <name>` — remove UM serviço (mantém o projeto); `service remove -s <ref> -e <env>` — tira o serviço de UM ambiente (-e obrigatório)
 │   ├── process.go             # `ps` (alias: processes, process) — lista processos do serviço (web/worker/clock/release) + resolveProcess
 │   ├── restart.go             # Reinicia serviço linkado (flag: --process)
 │   ├── logs.go                # Visualiza logs do serviço (flags: -n/--lines, --process)
@@ -106,7 +106,7 @@ cli/
 | **Workspace** | `workspace` (ws/workspaces) → `list`, `current` (show), `switch` |
 | **Projeto** | `init`, `link`, `unlink`, `list` (ls), `open`, `delete`, `status` |
 | **Deploy** | `deploy`, `up` (source local — **não** é alias de deploy), `redeploy`, `rollback`, `promote`, `down` |
-| **Serviço** | `add`, `service delete`, `ps`, `restart`, `logs`, `scale`, `run`, `shell`, `ssh` |
+| **Serviço** | `add`, `service delete`, `service remove`, `ps`, `restart`, `logs`, `scale`, `run`, `shell`, `ssh` |
 | **Database** | `db connect` (psql / mysql), `db backup` (pg_dump / mysqldump), `db restore` (pg_restore / mysql), `db public {status,enable,disable}`, `db extensions {enable,disable,update}`, `db version`, `db update`, `db credentials {repair,rotate}` |
 | **Ambiente** | `environment` (env) → `list`, `switch`, `new`, `delete` |
 | **Configuração** | `variables` (vars/variable) → `list`, `set`, `delete`, `shared {list,enable,disable}` · `domain` (domains) → `list`, `add`, `generate`, `delete` · `config` → `show` (get), `set` |
@@ -234,7 +234,8 @@ func init() {
 | `requireAuth()` | `error` | Verifica se há credenciais válidas |
 | `requireProject()` | `(string, error)` | Retorna projectID (flag `-p` resolvido ou config), erro se não linkado. **Também roda `ensureLinkedWorkspace()`**. Memoizado por processo |
 | `requireServiceConfig()` | `(string, string, error)` | Retorna `(environmentID, serviceID)` do diretório, erro se não configurado. **Também roda `ensureLinkedWorkspace()`** — comandos de serviço (`ssh`, `run`, `shell`, `ps`, `config`, `scheduler`, `variables shared`) sem `-s` nunca passam por `requireProject()`. **Recusa quando `-p` nomeia outro projeto**: o serviço gravado é deste diretório |
-| `resolveServiceContext(serviceRef)` | `(envID, serviceID, error)` | Se `serviceRef` vazio, o serviço é o do diretório (`requireServiceConfig`) e o ambiente é o do `-e` quando dado (senão o linkado); senão resolve via `ListServices` (match por ID/Name/Slug) usando `resolveEnvironmentID` |
+| `resolveServiceContext(serviceRef)` | `(envID, serviceID, error)` | Se `serviceRef` vazio, o serviço é o do diretório (`requireServiceConfig`) e o ambiente é o do `-e` quando dado (senão o linkado); senão resolve via `ListServices` + `matchServiceRef` usando `resolveEnvironmentID` |
+| `matchServiceRef(services, ref)` | `(api.AppService, error)` | ID exato vence; nome/slug sem diferenciar maiúsculas; **nome repetido no projeto é erro de ambíguo com os IDs**, nunca o primeiro da lista (a API lista do mais novo ao mais antigo — incidente `tai-web`, 15/12/2026). Todo lugar que resolve serviço por nome passa por aqui |
 | `resolveEnvironment(client, projectID)` | `(api.Environment, error)` | Ambiente-alvo na ordem: flag `-e` (ID ou nome, sem diferenciar maiúsculas) → o do diretório, só quando ele é o alvo (por ID, zero rede com o nome gravado; config antiga por nome) → com `-p` de outro projeto, o NOME linkado como preferência (como na 0.30.0), senão `defaultEnvironment`. Só esse último degrau cai no **único** ambiente quando o projeto não tem o nome e só tem um (todo projeto nasce só com `production`); o que `-e` ou o diretório-alvo nomeia nunca é trocado (sumiu = erro). Comandos que mandam o NOME à API (`deploy`, `up`, `status`) usam o `Name` daqui, para o nome e o ID nunca divergirem |
 | `resolveEnvironmentID(client, projectID)` | `(envID, error)` | `resolveEnvironment(...).ID` |
 | `getProjectID()` | `string` | Retorna project ID (flag > config > vazio) |
