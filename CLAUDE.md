@@ -47,9 +47,7 @@ cli/
 │   ├── variables_shared.go    # `variables shared` → list/enable/disable: vínculo opt-in de shared vars (projeto/ambiente) por serviço (paridade web "Compartilhadas")
 │   ├── domain.go              # Gerencia domínios custom (alias: domains) — subcommands: list, add, generate, delete
 │   ├── bucket.go              # `bucket` (buckets) → `public {show,enable,disable}` — acesso anônimo de leitura
-│   ├── stack.go               # `stack` (stacks) → list, get, delete — instâncias de stack deployadas
 │   ├── template.go            # `template` (templates) → list, deploy <engine> — templates de database/serviço
-│   ├── catalog.go             # `catalog` (templates) → list, describe, deploy <slug> — catálogo de stacks (WordPress, etc.)
 │   ├── token.go               # `token` (tokens) → create, list, revoke — machine tokens escopados p/ CI (UPUAI_TOKEN)
 │   ├── admin.go               # `admin storage pvcs` — dashboard de storage do cluster (exige role ADMIN)
 │   ├── skill.go               # `skill` → install, status — instala/atualiza a skill de agente no projeto
@@ -111,7 +109,7 @@ cli/
 | **Ambiente** | `environment` (env) → `list`, `switch`, `new`, `delete` |
 | **Configuração** | `variables` (vars/variable) → `list`, `set`, `delete`, `shared {list,enable,disable}` · `domain` (domains) → `list`, `add`, `generate`, `delete` · `config` → `show` (get), `set` |
 | **Agendamento** | `scheduler` (cron/schedulers) → `list`, `create`, `run`, `pause`, `resume`, `delete` |
-| **Catálogo** | `catalog` → `list`, `describe`, `deploy` · `template` → `list`, `deploy` · `stack` (stacks) → `list`, `get`, `delete` |
+| **Templates** | `template` → `list`, `deploy` |
 | **Storage** | `bucket` (buckets) → `public {show,enable,disable}` |
 | **Admin** | `admin storage pvcs` (exige role ADMIN) |
 | **Utilitário** | `version`, `completion`, `upgrade`, `skill` → `install`, `status` |
